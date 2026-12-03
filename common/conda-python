@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Locate Conda's bootstrap Python even when its base environment is inactive.
+benchmark_conda_python() {
+    local base
+    base=$(conda info --base) || return
+    base=${base%$'\r'}
+    if [[ -x "$base/bin/python" ]]; then
+        printf '%s\n' "$base/bin/python"
+    else
+        printf '%s\n' "$base/python.exe"
+    fi
+}

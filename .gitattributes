@@ -1,0 +1,4 @@
+* text=auto eol=lf
+/scripts/* text eol=lf
+/common/run-command text eol=lf
+/common/conda-python text eol=lf

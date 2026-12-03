@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Serve or build the command manual with MkDocs. See mkdocs.yml and common/docs-environment.yml.
+set -eo pipefail
+build=false
+port=''
+while (( $# )); do
+    case "$1" in
+        --build) build=true ;;
+        --port)
+            port=${2:-}
+            if [[ ! $port =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+                printf 'mkdoc: --port requires a port from 1 to 65535.\n' >&2
+                exit 2
+            fi
+            shift
+            ;;
+        -h|--help)
+            cat <<'HELP'
+Usage: bash scripts/mkdoc [--port PORT]
+       bash scripts/mkdoc --build
+
+Serve the MkDocs command manual on 127.0.0.1 (default port: 18762).
+  --port PORT   Change the preview port
+  --build       Build the static manual in .docs-site/ with strict checks
+
+The documentation environment is prepared automatically. Set BENCH_PYTHON
+to use an existing Python interpreter that already has MkDocs installed.
+HELP
+            exit 0
+            ;;
+        *) printf 'mkdoc: unknown option %s. Use --help.\n' "$1" >&2; exit 2 ;;
+    esac
+    shift
+done
+if [[ $build == true && -n $port ]]; then
+    printf 'mkdoc: --port applies to preview mode.\n' >&2
+    exit 2
+fi
+
+root=$(cd "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$root"
+python_bin=${BENCH_PYTHON:-python}
+if [[ -z ${BENCH_PYTHON:-} ]]; then
+    # Activate in this script's shell so the caller can keep using their current environment.
+    source "$root/scripts/setup" --docs
+fi
+
+if [[ $build == true ]]; then
+    # MkDocs cleans its build directory. Verify it resolves to the project's own output directory.
+    "$python_bin" - <<'PY'
+from pathlib import Path
+
+target = Path.cwd().resolve() / ".docs-site"
+if target.is_symlink() or target.resolve() != target or (target.exists() and not target.is_dir()):
+    raise SystemExit(f"mkdoc: unsafe site output directory: {target}")
+PY
+    exec "$python_bin" -m mkdocs build --strict --site-dir .docs-site
+fi
+exec "$python_bin" -m mkdocs serve --dev-addr "127.0.0.1:${port:-18762}"

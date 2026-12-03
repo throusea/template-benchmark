@@ -1,0 +1,5 @@
+name: benchmark-linear
+channels:
+  - defaults
+dependencies:
+  - python=3.11

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+/.cache/
+/.docs-site/
+/Miniconda3-*.sh
+/scratch/
+/data/*/*/processed/
+/runs/*
+!/runs/.gitkeep
+/comparisons/*
+!/comparisons/.gitkeep
+/third_party/*
+!/third_party/README.md

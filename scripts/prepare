@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Convert raw input and publish the prepared data directory. See common/experiment.py.
+set -euo pipefail
+exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../common/run-command" prepare "$@"

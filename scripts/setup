@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Prepare the tools, documentation, or selected method environments.
+# Source this file to activate the environment in the current Bash shell as well.
+_benchmark_setup() {
+    local method='' all=false docs=false tensorboard=false update=false
+    while (( $# )); do
+        case "$1" in
+            --method)
+                if [[ -z ${2:-} || $2 == --* ]]; then
+                    printf 'setup: --method requires a method name.\n' >&2
+                    return 1
+                fi
+                method=$2
+                shift
+                ;;
+            --all) all=true ;;
+            --docs) docs=true ;;
+            --tensorboard) tensorboard=true ;;
+            --update) update=true ;;
+            -h|--help)
+                cat <<'HELP'
+Usage: bash scripts/setup [--method METHOD | --all] [--tensorboard] [--update]
+       bash scripts/setup --docs [--update]
+       source scripts/setup [--method METHOD | --all] [--tensorboard] [--update]
+       source scripts/setup --docs [--update]
+
+Prepare tools, method, and documentation environments from their declarations.
+  --method METHOD   Method directory (default: linear)
+  --all             Prepare all method, tools, and documentation environments
+  --docs            Prepare the documentation environment for mkdoc
+  --tensorboard     Install TensorBoard in the selected method and tools environments
+  --update          Apply environment.yml to each existing selected environment
+
+Use source with a single method or --docs to also activate it in the current Bash shell.
+HELP
+                return 0
+                ;;
+            *) printf 'setup: unknown option %s. Use --help.\n' "$1" >&2; return 1 ;;
+        esac
+        shift
+    done
+
+    if [[ $all == true && -n $method ]]; then
+        printf 'setup: choose --all or --method.\n' >&2
+        return 1
+    fi
+    if [[ $docs == true && ( $all == true || -n $method || $tensorboard == true ) ]]; then
+        printf 'setup: --docs can be combined with --update.\n' >&2
+        return 1
+    fi
+
+    local root config docs_config name environments hook python index existing
+    local -a configs=() names=()
+    root=$(cd "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd) || return
+    docs_config="$root/common/docs-environment.yml"
+    if [[ $docs == true ]]; then
+        configs=("$docs_config")
+    elif [[ $all == true ]]; then
+        # Discover every method manifest, independent of the current toy methods.
+        for config in "$root"/methods/*/environment.yml; do
+            if [[ -f $config ]]; then configs+=("$config"); fi
+        done
+        if (( ${#configs[@]} == 0 )); then
+            printf 'setup: no environment.yml files found under methods/.\n' >&2
+            return 1
+        fi
+        configs+=("$docs_config")
+    else
+        method=${method:-linear}
+        config="$root/methods/$method/environment.yml"
+        if [[ ! $method =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ || ! -f $config ]]; then
+            printf 'setup: no environment.yml for method %s under methods/.\n' "$method" >&2
+            return 1
+        fi
+        configs=("$config")
+    fi
+    if ! command -v conda >/dev/null 2>&1; then
+        printf 'setup: Conda is required in this shell. With WSL, use a Conda installation inside WSL.\n' >&2
+        return 1
+    fi
+
+    # Use Conda's own Python to read the same environment names as the command dispatcher.
+    source "$root/common/conda-python" || return
+    python=$(benchmark_conda_python) || return
+    if [[ $docs != true ]]; then
+        configs=("$root/common/environment.yml" "${configs[@]}")
+    fi
+    for config in "${configs[@]}"; do
+        name=$(cd "$root" && "$python" -m common.conda_environment "$config") || return
+        name=${name%$'\r'}
+        for existing in "${names[@]}"; do
+            if [[ $existing == "$name" ]]; then
+                printf 'setup: multiple manifests declare environment %s.\n' "$name" >&2
+                return 1
+            fi
+        done
+        names+=("$name")
+    done
+
+    # Reuse configured environments by default. Applying a changed specification is explicit.
+    environments=$(conda env list) || return
+    for index in "${!configs[@]}"; do
+        config=${configs[index]}
+        name=${names[index]}
+        if awk -v name="$name" '$1 == name { found = 1 } END { exit !found }' <<< "$environments"; then
+            if [[ $update == true ]]; then
+                conda env update --name "$name" --file "$config" || return
+            elif [[ $config == "$docs_config" ]] && ! conda run --name "$name" python -c 'import mkdocs, babel' >/dev/null 2>&1; then
+                # Repair a partially prepared documentation environment on a retry.
+                conda run --name "$name" --no-capture-output python -m pip install -r "$root/requirements-docs.txt" || return
+            fi
+        else
+            conda env create --name "$name" --file "$config" || return
+        fi
+        if [[ $tensorboard == true && $config != "$docs_config" ]]; then
+            conda run --name "$name" --no-capture-output python -m pip install -r "$root/requirements-tensorboard.txt" || return
+        fi
+        printf 'CONDA_ENV=%s\n' "$name"
+    done
+
+    if [[ $all == true ]]; then return 0; fi
+    if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+        # Conda activation must happen in the caller's shell. Load Conda's Bash hook if needed.
+        if [[ $(type -t conda) != function ]]; then
+            hook=$(conda shell.bash hook) || return
+            eval "$hook" || return
+        fi
+        conda activate "$name" || return
+    else
+        printf 'Activate with: conda activate %s\n' "$name"
+    fi
+}
+
+if _benchmark_setup "$@"; then
+    unset -f _benchmark_setup benchmark_conda_python
+else
+    unset -f _benchmark_setup benchmark_conda_python
+    return 1 2>/dev/null || exit 1
+fi

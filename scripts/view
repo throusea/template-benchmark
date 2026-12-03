@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Select the fitted-run report or TensorBoard viewer in common/view.py.
+set -euo pipefail
+exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../common/run-command" view "$@"

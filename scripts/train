@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Fit a method on prepared data, optionally log training scalars, and publish the run.
+# See common/experiment.py for the run lifecycle and methods/ for the fitting code.
+set -euo pipefail
+exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../common/run-command" train "$@"

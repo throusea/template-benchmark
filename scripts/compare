@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Verify matched references and compare complete evaluations. See common/experiment.py.
+set -euo pipefail
+exec bash "$(dirname -- "${BASH_SOURCE[0]}")/../common/run-command" compare "$@"

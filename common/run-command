@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Run the shared CLI from the template root so relative paths have a stable base.
+# See common/conda_environment.py for method environment selection within the CLI.
+set -euo pipefail
+root=$(cd "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+python_bin=${BENCH_PYTHON:-python}
+if [[ -z ${BENCH_PYTHON:-} ]] && ! command -v "$python_bin" >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
+        python_bin=python3
+    elif command -v conda >/dev/null 2>&1; then
+        source "$root/common/conda-python"
+        python_bin=$(benchmark_conda_python)
+    else
+        printf 'Install Conda or set BENCH_PYTHON to a Python interpreter.\n' >&2
+        exit 1
+    fi
+fi
+cd "$root"
+exec "$python_bin" -m common.cli "$@"
